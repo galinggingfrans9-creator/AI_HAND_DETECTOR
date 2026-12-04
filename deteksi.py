@@ -45,21 +45,7 @@ def analisis_tangan(data):
 
     if ibu_terangkat:
         jumlah += 1
-    # Memeriksa posisi jari tengah
-    tengah_terangkat = (
-        points[4]["y"] < points[3]["y"]
-        and points[3]["y"] < points[2]["y"]
-    )
-
-    if tengah_terangkat:
-        jumlah += 1
-
-    # Mengenali gestur tengah ke atas
-    if tengah_terangkat and empat_terlipat:
-        gestur = "Fuck You"
-    else:
-        gestur = "Belum dikenali"
-        
+    
     # Mengenali gestur jempol ke atas
     if ibu_terangkat and empat_terlipat:
         gestur = "Memberi Like Wkwkwkwk"
