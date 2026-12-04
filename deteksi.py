@@ -47,8 +47,8 @@ def analisis_tangan(data):
         jumlah += 1
     # Memeriksa posisi jari tengah
     tengah_terangkat = (
-        points[3]["y"] < points[2]["y"]
-        and points[2]["y"] < points[1]["y"]
+        points[4]["y"] < points[3]["y"]
+        and points[3]["y"] < points[2]["y"]
     )
 
     if tengah_terangkat:
