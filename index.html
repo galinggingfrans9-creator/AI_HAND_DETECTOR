@@ -61,6 +61,11 @@ button {
     margin: 8px;
 }
 
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .panel {
     background: #23344c;
     border-radius: 12px;
@@ -82,6 +87,11 @@ button {
     color: #ffd166;
     overflow-wrap: anywhere;
 }
+
+#gesture {
+    color: #50d6bd;
+    font-weight: bold;
+}
 </style>
 </head>
 
@@ -101,8 +111,19 @@ button {
 
 <div class="panel">
     <div class="result" id="status">Status: Menunggu</div>
-    <div class="result">Jumlah jari: <span id="fingers">-</span></div>
-    <div class="result">Gerakan: <span id="movement">-</span></div>
+
+    <div class="result">
+        Jumlah jari: <span id="fingers">-</span>
+    </div>
+
+    <div class="result">
+        Gerakan: <span id="movement">-</span>
+    </div>
+
+    <div class="result">
+        Gestur: <span id="gesture">-</span>
+    </div>
+
     <p id="message">Siap memulai</p>
 </div>
 
@@ -123,6 +144,7 @@ const ctx = canvas.getContext("2d");
 const statusText = document.getElementById("status");
 const fingersText = document.getElementById("fingers");
 const movementText = document.getElementById("movement");
+const gestureText = document.getElementById("gesture");
 const message = document.getElementById("message");
 
 const startButton = document.getElementById("startButton");
@@ -263,17 +285,28 @@ function processHands(now) {
 
                 fingersText.textContent = answer.jari;
                 movementText.textContent = answer.gerakan;
+                gestureText.textContent =
+                    answer.gestur || "Belum dikenali";
 
                 previousWrist = wrist;
-                statusText.textContent = "Status: Tangan terdeteksi";
+
+                statusText.textContent =
+                    "Status: Tangan terdeteksi";
+
             } else {
                 fingersText.textContent = "-";
                 movementText.textContent = "-";
+                gestureText.textContent = "-";
+
                 previousWrist = null;
-                statusText.textContent = "Status: Mencari tangan...";
+
+                statusText.textContent =
+                    "Status: Mencari tangan...";
             }
+
         } catch (error) {
-            message.textContent = "Analisis error: " + error.message;
+            message.textContent =
+                "Analisis error: " + error.message;
         } finally {
             busy = false;
         }
@@ -317,7 +350,13 @@ startButton.addEventListener("click", async () => {
 
     } catch (error) {
         statusText.textContent = "Status: Gagal";
-        message.textContent = error.name + ": " + error.message;
+        message.textContent =
+            error.name + ": " + error.message;
+
+        if (cameraStream) {
+            cameraStream.getTracks().forEach(track => track.stop());
+            cameraStream = null;
+        }
     } finally {
         startButton.disabled = false;
     }
@@ -332,7 +371,14 @@ stopButton.addEventListener("click", () => {
     }
 
     video.srcObject = null;
+
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    fingersText.textContent = "-";
+    movementText.textContent = "-";
+    gestureText.textContent = "-";
+
+    previousWrist = null;
 
     statusText.textContent = "Status: Kamera mati";
     message.textContent = "Kamera dihentikan";
