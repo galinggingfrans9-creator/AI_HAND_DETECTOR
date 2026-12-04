@@ -35,9 +35,9 @@ def analisis_tangan(data):
 
     # Mengenali gestur jempol ke atas
     if ibu_terangkat and empat_terlipat:
-        gestur = "Memberi Like Wkwkwkwk"
+        gestur = "THUMBS UP!"
     else:
-        gestur = "Like"
+        gestur = "Belum dikenali"
 
     # Menganalisis gerakan pergelangan tangan
     gerakan = "Diam"
