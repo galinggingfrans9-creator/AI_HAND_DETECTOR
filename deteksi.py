@@ -37,7 +37,7 @@ def analisis_tangan(data):
     if ibu_terangkat and empat_terlipat:
         gestur = "Memberi Like Wkwkwkwk"
     else:
-        gestur = "Belum dikenali"
+        gestur = "Like"
 
     # Menganalisis gerakan pergelangan tangan
     gerakan = "Diam"
