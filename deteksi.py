@@ -6,7 +6,6 @@ import math
 def jarak(a, b, points):
     dx = points[a]["x"] - points[b]["x"]
     dy = points[a]["y"] - points[b]["y"]
-
     return math.sqrt(dx * dx + dy * dy)
 
 
@@ -20,14 +19,13 @@ def analisis_tangan(data):
             "gestur": "Tidak dikenali"
         }
 
-    # Menghitung empat jari selain ibu jari
     jumlah = 0
 
     jari = [
-        (8, 6),    # Telunjuk
-        (12, 10),  # Jari tengah
-        (16, 14),  # Jari manis
-        (20, 18)   # Kelingking
+        (8, 6),
+        (12, 10),
+        (16, 14),
+        (20, 18)
     ]
 
     empat_terlipat = True
@@ -37,7 +35,6 @@ def analisis_tangan(data):
             jumlah += 1
             empat_terlipat = False
 
-    # Memeriksa posisi ibu jari
     ibu_terangkat = (
         points[4]["y"] < points[3]["y"]
         and points[3]["y"] < points[2]["y"]
@@ -45,16 +42,33 @@ def analisis_tangan(data):
 
     if ibu_terangkat:
         jumlah += 1
-    
-    # Mengenali gestur jempol ke atas
+
+    # Mengenali kepalan tangan
+    ujung_jari = [8, 12, 16, 20]
+    pangkal_jari = [5, 9, 13, 17]
+
+    jari_mengepal = all(
+        jarak(tip, 0, points) <
+        jarak(pangkal, 0, points)
+        for tip, pangkal in zip(ujung_jari, pangkal_jari)
+    )
+
+    ibu_mengepal = (
+        jarak(4, 9, points) <
+        jarak(3, 9, points)
+    )
+
     if ibu_terangkat and empat_terlipat:
-        gestur = "Memberi Like Wkwkwkwk"
+        gestur = "MEMBERI LIKE WKWKWKWK"
+
+    elif jari_mengepal and ibu_mengepal:
+        gestur = "GUE TUMBUK LU"
+
     else:
         gestur = "Belum dikenali"
 
-    # Mendeteksi gerakan pergelangan tangan
+    # Mendeteksi gerakan tangan
     gerakan = "Diam"
-
     previous = data.get("previous")
 
     if previous:
@@ -62,16 +76,10 @@ def analisis_tangan(data):
         dy = points[0]["y"] - previous["y"]
 
         if abs(dx) > 0.025:
-            gerakan = (
-                "Ke kanan" if dx > 0
-                else "Ke kiri"
-            )
+            gerakan = "Ke kanan" if dx > 0 else "Ke kiri"
 
         elif abs(dy) > 0.025:
-            gerakan = (
-                "Ke bawah" if dy > 0
-                else "Ke atas"
-            )
+            gerakan = "Ke bawah" if dy > 0 else "Ke atas"
 
     return {
         "jari": jumlah,
@@ -82,7 +90,5 @@ def analisis_tangan(data):
 
 def analisis_json(data_json):
     data = json.loads(data_json)
-
     hasil = analisis_tangan(data)
-
     return json.dumps(hasil)
