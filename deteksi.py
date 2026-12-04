@@ -3,10 +3,15 @@ import json
 import math
 
 
-def jarak(a, b, points):
+def distance(a, b, points):
     dx = points[a]["x"] - points[b]["x"]
     dy = points[a]["y"] - points[b]["y"]
-    return math.sqrt(dx * dx + dy * dy)
+    dz = points[a]["z"] - points[b]["z"]
+    return math.sqrt(dx*dx + dy*dy + dz*dz)
+
+
+def is_extended(tip, pip, points):
+    return points[tip]["y"] < points[pip]["y"]
 
 
 def analisis_tangan(data):
@@ -19,55 +24,58 @@ def analisis_tangan(data):
             "gestur": "Tidak dikenali"
         }
 
-    jumlah = 0
+    # Status empat jari
+    index = is_extended(8, 6, points)
+    middle = is_extended(12, 10, points)
+    ring = is_extended(16, 14, points)
+    pinky = is_extended(20, 18, points)
 
-    jari = [
-        (8, 6),
-        (12, 10),
-        (16, 14),
-        (20, 18)
-    ]
-
-    empat_terlipat = True
-
-    for tip, pip in jari:
-        if points[tip]["y"] < points[pip]["y"]:
-            jumlah += 1
-            empat_terlipat = False
-
-    ibu_terangkat = (
-        points[4]["y"] < points[3]["y"]
-        and points[3]["y"] < points[2]["y"]
+    # Status ibu jari
+    thumb = (
+        distance(4, 5, points) >
+        distance(3, 5, points) * 1.15
     )
 
-    if ibu_terangkat:
-        jumlah += 1
+    jumlah = sum([thumb, index, middle, ring, pinky])
 
-    # Mengenali kepalan tangan
-    ujung_jari = [8, 12, 16, 20]
-    pangkal_jari = [5, 9, 13, 17]
+    gestur = "Tidak dikenali"
 
-    jari_mengepal = all(
-        jarak(tip, 0, points) <
-        jarak(pangkal, 0, points)
-        for tip, pangkal in zip(ujung_jari, pangkal_jari)
-    )
+    # THUMBS UP
+    if thumb and not index and not middle and not ring and not pinky:
+        gestur = "THUMBS UP!"
 
-    ibu_mengepal = (
-        jarak(4, 9, points) <
-        jarak(3, 9, points)
-    )
+    # FIST
+    elif not thumb and not index and not middle and not ring and not pinky:
+        gestur = "FIST!"
 
-    if ibu_terangkat and empat_terlipat:
-        gestur = "MEMBERI LIKE WKWKWKWK"
+    # PEACE
+    elif index and middle and not ring and not pinky:
+        gestur = "PEACE!"
 
-    elif jari_mengepal and ibu_mengepal:
-        gestur = "GUE TUMBUK LU"
+    # OPEN PALM
+    elif thumb and index and middle and ring and pinky:
+        gestur = "OPEN PALM!"
 
-    else:
-        gestur = "Belum dikenali"
+    # OK - perkiraan berdasarkan kedekatan ibu jari dan telunjuk
+    elif (
+        distance(4, 8, points) < 0.07
+        and middle and ring and pinky
+    ):
+        gestur = "OK!"
 
-    # Mendeteksi gerakan tangan
+    # ROCK
+    elif index and not middle and not ring and pinky:
+        gestur = "ROCK!"
+
+    # ONE FINGER
+    elif index and not middle and not ring and not pinky:
+        gestur = "ONE FINGER!"
+
+    # CALL ME
+    elif thumb and pinky and not index and not middle and not ring:
+        gestur = "CALL ME!"
+
+    # Mendeteksi gerakan pergelangan tangan
     gerakan = "Diam"
     previous = data.get("previous")
 
