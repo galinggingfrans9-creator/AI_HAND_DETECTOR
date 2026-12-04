@@ -2,57 +2,342 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tes Kamera</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Hand Detector</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 20px;
+    background: #0e1726;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 { color: #50d6bd; }
+
+.container {
+    max-width: 750px;
+    margin: auto;
+}
+
+.camera {
+    position: relative;
+    width: 100%;
+    margin: 20px auto;
+    overflow: hidden;
+    border-radius: 15px;
+    background: #222;
+}
+
+video, canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+video {
+    transform: scaleX(-1);
+}
+
+canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: scaleX(-1);
+}
+
+button {
+    padding: 14px 25px;
+    border: none;
+    border-radius: 8px;
+    background: #50d6bd;
+    font-size: 16px;
+    cursor: pointer;
+    margin: 8px;
+}
+
+.panel {
+    background: #23344c;
+    border-radius: 12px;
+    padding: 20px;
+    margin-top: 20px;
+}
+
+.result {
+    font-size: 22px;
+    margin: 15px;
+}
+
+#status {
+    color: #50d6bd;
+    font-weight: bold;
+}
+
+#message {
+    color: #ffd166;
+    overflow-wrap: anywhere;
+}
+</style>
 </head>
 
-<body style="background:#101827;color:white;text-align:center;font-family:Arial;padding:20px">
+<body>
+<div class="container">
 
-  <h1>TES KAMERA TABLET</h1>
+<h1>AI HAND DETECTOR</h1>
+<p>Pendeteksi gerakan tangan menggunakan AI</p>
 
-  <video id="kamera" autoplay playsinline muted
-    style="width:100%;max-width:600px;background:#444;border-radius:12px">
-  </video>
+<div class="camera">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+</div>
 
-  <h3 id="status">Kamera belum dijalankan</h3>
+<button id="startButton">MULAI KAMERA</button>
+<button id="stopButton">MATIKAN KAMERA</button>
 
-  <button id="mulai" style="padding:15px">
-    AKTIFKAN KAMERA
-  </button>
+<div class="panel">
+    <div class="result" id="status">Status: Menunggu</div>
+    <div class="result">Jumlah jari: <span id="fingers">-</span></div>
+    <div class="result">Gerakan: <span id="movement">-</span></div>
+    <p id="message">Siap memulai</p>
+</div>
 
-  <script>
-    const tombol = document.getElementById("mulai");
-    const video = document.getElementById("kamera");
-    const status = document.getElementById("status");
+</div>
 
-    tombol.addEventListener("click", async () => {
-      try {
-        status.textContent = "Memeriksa akses kamera...";
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
 
-        if (!navigator.mediaDevices ||
-            !navigator.mediaDevices.getUserMedia) {
-          throw new Error(
-            "Akses kamera tidak tersedia. Halaman mungkin bukan HTTPS atau localhost."
-          );
+<script type="module">
+import {
+    FilesetResolver,
+    HandLandmarker
+} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const statusText = document.getElementById("status");
+const fingersText = document.getElementById("fingers");
+const movementText = document.getElementById("movement");
+const message = document.getElementById("message");
+
+const startButton = document.getElementById("startButton");
+const stopButton = document.getElementById("stopButton");
+
+let cameraStream = null;
+let handLandmarker = null;
+let pyodide = null;
+let running = false;
+let previousWrist = null;
+let lastProcess = 0;
+let busy = false;
+
+const connections = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],
+    [0,17]
+];
+
+function drawHand(points) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = "#50d6bd";
+    ctx.lineWidth = 4;
+
+    for (const [a,b] of connections) {
+        ctx.beginPath();
+        ctx.moveTo(
+            points[a].x * canvas.width,
+            points[a].y * canvas.height
+        );
+        ctx.lineTo(
+            points[b].x * canvas.width,
+            points[b].y * canvas.height
+        );
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = "#ffcc55";
+
+    for (const p of points) {
+        ctx.beginPath();
+        ctx.arc(
+            p.x * canvas.width,
+            p.y * canvas.height,
+            6, 0, Math.PI * 2
+        );
+        ctx.fill();
+    }
+}
+
+async function initializeAI() {
+    message.textContent = "Memuat MediaPipe...";
+
+    const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+    );
+
+    handLandmarker = await HandLandmarker.createFromOptions(
+        vision,
+        {
+            baseOptions: {
+                modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+                delegate: "CPU"
+            },
+            runningMode: "VIDEO",
+            numHands: 2
         }
+    );
 
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: false
+    message.textContent = "Memuat Python...";
+
+    pyodide = await loadPyodide();
+
+    const response = await fetch("./deteksi.py");
+
+    if (!response.ok) {
+        throw new Error("File deteksi.py tidak ditemukan.");
+    }
+
+    const pythonCode = await response.text();
+
+    await pyodide.runPythonAsync(pythonCode);
+
+    message.textContent = "AI berhasil dimuat!";
+}
+
+function processHands(now) {
+    if (!running) return;
+
+    if (
+        video.readyState >= 2 &&
+        handLandmarker &&
+        !busy &&
+        now - lastProcess > 120
+    ) {
+        lastProcess = now;
+        busy = true;
+
+        try {
+            const result = handLandmarker.detectForVideo(video, now);
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (result.landmarks && result.landmarks.length > 0) {
+                const points = result.landmarks[0];
+
+                drawHand(points);
+
+                const wrist = {
+                    x: points[0].x,
+                    y: points[0].y
+                };
+
+                const data = {
+                    landmarks: points.map(p => ({
+                        x: p.x,
+                        y: p.y,
+                        z: p.z
+                    })),
+                    previous: previousWrist
+                };
+
+                pyodide.globals.set(
+                    "data_json",
+                    JSON.stringify(data)
+                );
+
+                const output = pyodide.runPython(
+                    "analisis_json(data_json)"
+                );
+
+                const answer = JSON.parse(output);
+
+                fingersText.textContent = answer.jari;
+                movementText.textContent = answer.gerakan;
+
+                previousWrist = wrist;
+                statusText.textContent = "Status: Tangan terdeteksi";
+            } else {
+                fingersText.textContent = "-";
+                movementText.textContent = "-";
+                previousWrist = null;
+                statusText.textContent = "Status: Mencari tangan...";
+            }
+        } catch (error) {
+            message.textContent = "Analisis error: " + error.message;
+        } finally {
+            busy = false;
+        }
+    }
+
+    requestAnimationFrame(processHands);
+}
+
+startButton.addEventListener("click", async () => {
+    if (running) return;
+
+    startButton.disabled = true;
+
+    try {
+        statusText.textContent = "Status: Memulai AI...";
+
+        await initializeAI();
+
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: "user",
+                width: { ideal: 640 },
+                height: { ideal: 480 }
+            },
+            audio: false
         });
 
-        video.srcObject = stream;
+        video.srcObject = cameraStream;
         await video.play();
 
-        status.textContent = "KAMERA BERHASIL AKTIF!";
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
 
-      } catch (error) {
-        status.textContent =
-          "ERROR: " + error.name + " - " + error.message;
-      }
-    });
-  </script>
+        running = true;
+        previousWrist = null;
+
+        statusText.textContent = "Status: Kamera aktif";
+        message.textContent = "Arahkan tangan ke kamera!";
+
+        requestAnimationFrame(processHands);
+
+    } catch (error) {
+        statusText.textContent = "Status: Gagal";
+        message.textContent = error.name + ": " + error.message;
+    } finally {
+        startButton.disabled = false;
+    }
+});
+
+stopButton.addEventListener("click", () => {
+    running = false;
+
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+    }
+
+    video.srcObject = null;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    statusText.textContent = "Status: Kamera mati";
+    message.textContent = "Kamera dihentikan";
+});
+</script>
 
 </body>
 </html>
